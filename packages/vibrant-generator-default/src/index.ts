@@ -1,4 +1,4 @@
-/* eslint-disable prefer-const, @typescript-eslint/no-unnecessary-condition */
+/* eslint-disable prefer-const */
 import { Swatch, hslToRgb } from "@vibrant/color";
 import type { Generator } from "@vibrant/generator";
 import type { Palette } from "@vibrant/color";
@@ -246,16 +246,37 @@ function _generateEmptySwatches(
 	opts: GeneratorOptions,
 ): void {
 	if (!palette.Vibrant && !palette.DarkVibrant && !palette.LightVibrant) {
-		if (!palette.DarkVibrant && palette.DarkMuted) {
-			let [h, s, l] = palette.DarkMuted.hsl;
-			l = opts.targetDarkLuma;
-			palette.DarkVibrant = new Swatch(hslToRgb(h, s, l), 0);
-		}
-		if (!palette.LightVibrant && palette.LightMuted) {
-			let [h, s, l] = palette.LightMuted.hsl;
-			l = opts.targetDarkLuma;
-			palette.DarkVibrant = new Swatch(hslToRgb(h, s, l), 0);
-		}
+		const fallback = palette.Muted ?? palette.DarkMuted ?? palette.LightMuted;
+		if (!fallback) return;
+
+		// Keep the hue of each measured swatch. Only missing bands borrow a hue.
+		const fromMuted = (
+			muted: Swatch | null,
+			luma: number,
+		): [Swatch, Swatch] => {
+			const [h, s] = (muted ?? fallback).hsl;
+			// Gray has no hue. Increasing its saturation would turn it red.
+			const variant = (saturation: number) =>
+				new Swatch(hslToRgb(h, s === 0 ? 0 : saturation, luma), 0);
+			return [
+				variant(opts.targetVibrantSaturation),
+				muted ?? variant(opts.targetMutesSaturation),
+			];
+		};
+
+		[palette.Vibrant, palette.Muted] = fromMuted(
+			palette.Muted,
+			opts.targetNormalLuma,
+		);
+		[palette.DarkVibrant, palette.DarkMuted] = fromMuted(
+			palette.DarkMuted,
+			opts.targetDarkLuma,
+		);
+		[palette.LightVibrant, palette.LightMuted] = fromMuted(
+			palette.LightMuted,
+			opts.targetLightLuma,
+		);
+		return;
 	}
 	if (!palette.Vibrant && palette.DarkVibrant) {
 		let [h, s, l] = palette.DarkVibrant.hsl;
